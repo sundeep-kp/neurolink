@@ -1,0 +1,38 @@
+/* LightRays.css */
+
+.light-rays-container {
+  position: absolute;
+  top: 0;
+  left: 0;
+
+  width: 100%;
+  /* use real viewport height on mobile */
+  height: calc(var(--vh, 1vh) * 100);
+
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+
+/* background wrapper that holds LightRays canvas */
+.bg-holder {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: calc(var(--vh, 1vh) * 100);
+  overflow: hidden;
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* If LightRays uses canvas */
+.bg-holder canvas {
+  position: absolute !important;
+  top: 20;
+  left: 0;
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+  object-fit: cover;
+}
