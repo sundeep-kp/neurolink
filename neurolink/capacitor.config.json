@@ -1,0 +1,9 @@
+{
+  "appId": "com.neurolink.app",
+  "appName": "Neurolink",
+  "webDir": "dist",
+  "server": {
+    "url": "https://winded-overpresumptuous-jami.ngrok-free.dev/",
+    "cleartext": true
+  }
+}

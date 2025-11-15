@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Neuro-Link – Your Digital Companion</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+/* ────────────────────── GLOBAL ────────────────────── */
+:root{
+  --bg: #f4f9ff;
+  --primary: #4a90e2;
+  --accent: #ff9f1c;
+  --soft: #e0f2ff;
+  --text: #2d3748;
+  --bubble: #ffffff;
+  --pin: #ff6b6b;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{font-family:'Segoe UI',sans-serif;background:var(--bg);color:var(--text);overflow:hidden;}
+header{background:var(--primary);color:#fff;padding:1rem;text-align:center;position:relative;}
+h1{font-size:1.8rem;}
+nav{display:flex;gap:1rem;justify-content:center;margin-top:.5rem;}
+nav button{background:#fff2;color:var(--primary);border:none;padding:.4rem .8rem;border-radius:8px;cursor:pointer;font-weight:600;}
+nav button.active{background:var(--accent);color:#fff;}
+/* ────────────────────── SECTIONS ────────────────────── */
+section{display:none;flex-direction:column;align-items:center;padding:2rem;gap:1.5rem;height:calc(100vh - 80px);overflow-y:auto;}
+section.active{display:flex;}
+/* ───── BUBBLES ───── */
+#bubbles{position:relative;width:100%;max-width:600px;height:420px;background:var(--soft);border-radius:20px;overflow:hidden;}
+.bubble{
+  position:absolute; background:var(--bubble); border-radius:50px; padding:.4rem 1rem;
+  font-size:.9rem; box-shadow:0 2px 8px rgba(0,0,0,.1); cursor:pointer;
+  transition:transform .3s ease;
+}
+.bubble.pinned{ background:var(--pin); color:#fff; font-weight:600;}
+.bubble:hover{transform:scale(1.1);}
+/* ───── MEMORY VIEW ───── */
+#memory-view img{max-width:100%;border-radius:12px;box-shadow:0 4px 12px rgba(0,0,0,.15);opacity:0;transform:scale(0.8);}
+/* ───── AR OVERLAY ───── */
+#ar-overlay{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:999;}
+#ar-overlay .card{background:#fff;padding:2rem;border-radius:16px;text-align:center;max-width:80%;box-shadow:0 8px 24px rgba(0,0,0,.2);}
+/* ───── MAP ───── */
+#map{width:100%;height:320px;border-radius:12px;}
+.arrow{
+  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-45deg);
+  width:40px;height:40px;background:var(--accent);clip-path:polygon(0% 0%, 100% 50%, 0% 100%);
+  animation: pulse 1.5s infinite;
+}
+@keyframes pulse{0%,100%{transform:translate(-50%,-50%) rotate(-45deg) scale(1);}
+50%{transform:translate(-50%,-50%) rotate(-45deg) scale(1.3);}}
+/* ───── EMOTION CARD ───── */
+.emotion-card{background:var(--soft);padding:1.5rem;border-radius:12px;text-align:center;max-width:90%;box-shadow:0 4px 12px rgba(0,0,0,.1);opacity:0;transform:translateY(20px);}
+/* ───── REMINDER ───── */
+#reminder{position:fixed;bottom:20px;right:20px;background:var(--primary);color:#fff;padding:1rem 1.5rem;border-radius:50px;box-shadow:0 4px 12px rgba(0,0,0,.2);display:none;align-items:center;gap:.8rem;z-index:99;}
+#reminder button{background:#fff;color:var(--primary);border:none;padding:.3rem .8rem;border-radius:20px;font-weight:600;cursor:pointer;}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Neuro-Link</h1>
+  <nav>
+    <button data-sec="home" class="active">Home</button>
+    <button data-sec="memory">Memory</button>
+    <button data-sec="ar">AR Scan</button>
+    <button data-sec="map">Map</button>
+    <button data-sec="emotion">Emotion</button>
+    <button data-sec="face">Face ID</button>
+  </nav>
+</header>
+
+<!-- ===================== HOME (BUBBLES) ===================== -->
+<section id="home" class="active">
+  <h2>Recent Actions – Your External Brain</h2>
+  <div id="bubbles"></div>
+  <button id="add-action">+ Add Action</button>
+</section>
+
+<!-- ===================== MEMORY VIEW ===================== -->
+<section id="memory">
+  <h2>Calming Memories</h2>
+  <div id="memory-view"><img src="" alt="memory"></div>
+  <button id="show-memory">Show a Memory</button>
+</section>
+
+<!-- ===================== AR SCAN ===================== -->
+<section id="ar">
+  <h2>AR Quick Scan</h2>
+  <button id="start-ar">Open Camera & Scan</button>
+</section>
+
+<div id="ar-overlay">
+  <div class="card">
+    <h3 id="ar-text">You are at home.</h3>
+    <button id="close-ar">Got it</button>
+  </div>
+</div>
+
+<!-- ===================== MAP ===================== -->
+<section id="map-sec">
+  <h2>Find Your Way Home</h2>
+  <div id="map"></div>
+  <p id="distance">You are <span>0</span> m from home.</p>
+</section>
+
+<!-- ===================== EMOTION ===================== -->
+<section id="emotion">
+  <h2>Emotional Support</h2>
+  <div class="emotion-card" id="calm-card">
+    <p>“You’re safe.”</p>
+    <button id="show-photo">Show a calming photo</button>
+  </div>
+</section>
+
+<!-- ===================== FACE RECOGNITION ===================== -->
+<section id="face">
+  <h2>Who is this person?</h2>
+  <button id="scan-face">Scan Face</button>
+  <div id="face-result" style="margin-top:1rem;"></div>
+</section>
+
+<!-- ===================== REMINDER ===================== -->
+<div id="reminder">
+  <span id="reminder-text">Time to take your medicine.</span>
+  <button id="confirm-reminder">Done</button>
+</div>
+
+<!-- ===================== LIBRARIES ===================== -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.2/dist/gsap.min.js"></script>
+<script>
+/* ────────────────────── STATE ────────────────────── */
+const state = {
+  bubbles: [],
+  pinned: new Set(),
+  memories: [
+    'https://images.unsplash.com/photo-1502082553048-f009c8c9b7c5?w=600',
+    'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=600',
+    'https://images.unsplash.com/photo-1524502397800-2df9e5d2c7e8?w=600'
+  ],
+  faces: {
+    'riya': {name:'Riya (your granddaughter)', photos:['https://randomuser.me/api/portraits/women/44.jpg']},
+    'son':  {name:'Your son', photos:['https://randomuser.me/api/portraits/men/32.jpg']}
+  },
+  homeLatLng: [51.505, -0.09],
+  currentPos: [51.506, -0.092],
+  reminderTimeout: null
+};
+
+/* ────────────────────── NAVIGATION ────────────────────── */
+document.querySelectorAll('nav button').forEach(b=>{
+  b.addEventListener('click',()=> {
+    document.querySelectorAll('section').forEach(s=>s.classList.remove('active'));
+    document.querySelectorAll('nav button').forEach(nb=>nb.classList.remove('active'));
+    const sec = b.dataset.sec;
+    document.getElementById(sec=== 'home'? 'home' : sec === 'map'? 'map-sec' : sec).classList.add('active');
+    b.classList.add('active');
+    if(sec==='map') initMap();
+  });
+});
+
+/* ────────────────────── BUBBLES ────────────────────── */
+const bubbleContainer = document.getElementById('bubbles');
+function createBubble(text, pinned = false){
+  const el = document.createElement('div');
+  el.className = 'bubble' + (pinned?' pinned':'');
+  el.textContent = text;
+  el.style.left = `${20 + Math.random()*60}%`;
+  el.style.top  = `${20 + Math.random()*60}%`;
+  bubbleContainer.appendChild(el);
+  gsap.fromTo(el, {scale:0, opacity:0}, {scale:1, opacity:1, duration:.6, ease:'back.out(1.7)'});
+  if(pinned) state.pinned.add(text);
+  state.bubbles.push({el, text, pinned});
+  // auto-pin important actions
+  if(['medicine','meals'].some(k=>text.toLowerCase().includes(k))) pinBubble(el);
+  // limit to 20 recent
+  if(state.bubbles.length>20){
+    const old = state.bubbles.shift();
+    old.el.remove();
+  }
+}
+function pinBubble(el){
+  if(!el.classList.contains('pinned')){
+    el.classList.add('pinned');
+    gsap.to(el, {backgroundColor:'#ff6b6b', color:'#fff', duration:.4});
+  }
+}
+document.getElementById('add-action').onclick = ()=>{
+  const actions = ['Ate lunch at '+new Date().toLocaleTimeString(),'Took medicine','Called son','Went outside','Drank water'];
+  const txt = actions[Math.floor(Math.random()*actions.length)];
+  createBubble(txt);
+  checkReminderTriggers();
+};
+
+/* ────────────────────── MEMORY VIEW ────────────────────── */
+const memImg = document.querySelector('#memory-view img');
+document.getElementById('show-memory').onclick = ()=>{
+  const src = state.memories[Math.floor(Math.random()*state.memories.length)];
+  memImg.src = src;
+  gsap.fromTo(memImg, {opacity:0, scale:0.8}, {opacity:1, scale:1, duration:1, ease:'elastic.out(1,0.5)'});
+};
+
+/* ────────────────────── AR OVERLAY ────────────────────── */
+document.getElementById('start-ar').onclick = ()=>{
+  const overlay = document.getElementById('ar-overlay');
+  const txt = document.getElementById('ar-text');
+  txt.textContent = Math.random()<0.5 ? 'You are at home.' : 'This is your bedroom.';
+  overlay.style.display='flex';
+  gsap.fromTo(overlay.querySelector('.card'), {scale:0.7, opacity:0}, {scale:1, opacity:1, duration:.5});
+};
+document.getElementById('close-ar').onclick = ()=> {
+  const overlay = document.getElementById('ar-overlay');
+  gsap.to(overlay.querySelector('.card'), {scale:0.7, opacity:0, duration:.3, onComplete:()=>overlay.style.display='none'});
+};
+
+/* ────────────────────── MAP & ARROW ────────────────────── */
+let map, marker, arrow;
+function initMap(){
+  if(map) return;
+  map = L.map('map').setView(state.homeLatLng, 16);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+  L.circle(state.homeLatLng, {radius:35, color:'#4a90e2', fillOpacity:0.1}).addTo(map);
+  marker = L.marker(state.currentPos).addTo(map).bindPopup('You are here').openPopup();
+  // arrow overlay
+  const arrowDiv = L.divIcon({className:'arrow', html:'<div class="arrow"></div>', iconSize:[40,40]});
+  arrow = L.marker(state.currentPos, {icon:arrowDiv}).addTo(map);
+  updateDistance();
+  setInterval(simulateMovement, 4000);
+}
+function updateDistance(){
+  const dist = map.distance(state.currentPos, state.homeLatLng).toFixed(0);
+  document.querySelector('#distance span').textContent = dist;
+  if(dist>40) triggerWanderingAlert();
+}
+function simulateMovement(){
+  const delta = 0.0002;
+  state.currentPos[0] += (Math.random()-.5)*delta;
+  state.currentPos[1] += (Math.random()-.5)*delta;
+  marker.setLatLng(state.currentPos);
+  arrow.setLatLng(state.currentPos);
+  updateDistance();
+}
+function triggerWanderingAlert(){
+  showReminder('You seem a bit far from home. Shall we head back?', true);
+}
+
+/* ────────────────────── EMOTION SUPPORT ────────────────────── */
+document.getElementById('show-photo').onclick = ()=>{
+  const card = document.getElementById('calm-card');
+  card.innerHTML = `<img src="${state.memories[0]}" style="max-width:100%;border-radius:8px;">`;
+  gsap.fromTo(card, {opacity:0, y:20}, {opacity:1, y:0, duration:.8});
+};
+
+/* ────────────────────── FACE RECOGNITION (mock) ────────────────────── */
+document.getElementById('scan-face').onclick = ()=>{
+  const people = Object.keys(state.faces);
+  const who = people[Math.floor(Math.random()*people.length)];
+  const info = state.faces[who];
+  const result = document.getElementById('face-result');
+  result.innerHTML = `
+    <img src="${info.photos[0]}" style="width:120px;border-radius:50%;margin-bottom:.5rem;">
+    <p><strong>${info.name}</strong></p>
+    <p>Would you like to see a memory together?</p>
+  `;
+  gsap.from(result, {opacity:0, scale:0.8, duration:.6});
+};
+
+/* ────────────────────── CONTEXT-AWARE REMINDERS ────────────────────── */
+function showReminder(text, urgent=false){
+  const rem = document.getElementById('reminder');
+  document.getElementById('reminder-text').textContent = text;
+  rem.style.display='flex';
+  if(urgent) rem.style.background = '#e63946';
+  gsap.fromTo(rem, {x:100, opacity:0}, {x:0, opacity:1, duration:.5});
+  clearTimeout(state.reminderTimeout);
+  state.reminderTimeout = setTimeout(()=>rem.style.display='none', 15000);
+}
+document.getElementById('confirm-reminder').onclick = ()=>{
+  const rem = document.getElementById('reminder');
+  gsap.to(rem, {x:100, opacity:0, duration:.4, onComplete:()=>rem.style.display='none'});
+  createBubble('Confirmed: '+document.getElementById('reminder-text').textContent);
+};
+
+function checkReminderTriggers(){
+  const now = new Date();
+  const hour = now.getHours();
+  // Sundowning 4-8 PM
+  if(hour>=16 && hour<=20 && Math.random()<0.3){
+    showReminder('It’s getting late – would you like a calming photo?', false);
+  }
+  // Meal gap > 4 h
+  const lastMeal = state.bubbles.find(b=>b.text.includes('lunch')||b.text.includes('dinner'));
+  if(!lastMeal && Math.random()<0.2){
+    showReminder('Have you had something to eat recently?', false);
+  }
+}
+
+/* ────────────────────── INITIAL ACTIONS ────────────────────── */
+createBubble('Ate breakfast at 8:30 AM', true);
+createBubble('Took morning medicine', true);
+setInterval(checkReminderTriggers, 30000); // every 30 s
+</script>
+</body>
+</html>
